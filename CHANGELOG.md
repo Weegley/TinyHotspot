@@ -1,3 +1,13 @@
+## v0.1.5
+
+### What's new
+
+- Starting with 0.1.5, TinyHotspot remembers the SHA-256 of the last build that triggered a rollback. Background checks skip it and manual checks show a warning. A fixed build with the same version number and a different SHA-256 is offered as usual.
+
+### Что нового
+
+- Начиная с 0.1.5 TinyHotspot запоминает SHA-256 последней сборки, вызвавшей откат. Фоновая проверка пропускает её, а ручная показывает предупреждение. Исправленную сборку с тем же номером версии и другим SHA-256 программа предложит как обычно.
+
 ## v0.1.4
 
 > [v0.1.4](https://github.com/Weegley/TinyHotspot/releases/tag/v0.1.4)

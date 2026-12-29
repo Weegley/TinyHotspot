@@ -208,12 +208,26 @@ DWORD Fetch(PCWSTR path, BYTE* bytes, DWORD capacity, bool package = false) {
     }
 }
 
+bool MatchesDigest(const BYTE* hash) {
+    for (unsigned i = 0; i < sizeof(job.digest); ++i) if (hash[i] != job.digest[i]) return false;
+    return true;
+}
+
 bool Verified() {
-    BYTE hash[32];
+    BYTE hash[sizeof(job.digest)];
     if (!job.size || BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, job.image,
                                  job.size, hash, sizeof(hash)) != 0) return false;
-    for (unsigned i = 0; i < sizeof(hash); ++i) if (hash[i] != job.digest[i]) return false;
-    return true;
+    return MatchesDigest(hash);
+}
+
+constexpr wchar_t failedDigest[] = L"LastFailedDigest";
+
+bool FailedBuild() {
+    BYTE hash[sizeof(job.digest)];
+    DWORD size = sizeof(hash);
+    return RegGetValueW(HKEY_CURRENT_USER, key, failedDigest, RRF_RT_REG_BINARY,
+                        nullptr, hash, &size) == ERROR_SUCCESS &&
+           size == sizeof(hash) && MatchesDigest(hash);
 }
 
 int Prompt(const wchar_t* ru, const wchar_t* en, UINT flags) {
@@ -239,6 +253,12 @@ bool Run() {
     RegSetKeyValueW(HKEY_CURRENT_USER, key, L"LastUpdateCheck", REG_QWORD, &now, sizeof(now));
     if (job.target <= current) {
         if (job.manual) Prompt(L"Установлена последняя версия.", L"You're up to date.", MB_OK);
+        return true;
+    }
+    if (FailedBuild()) {
+        if (job.manual) Prompt(L"Эта сборка уже вызвала откат. Дождитесь исправленной сборки.",
+                               L"This build caused a rollback. Please wait for a fixed build.",
+                               MB_OK | MB_ICONWARNING);
         return true;
     }
     wchar_t prompt[160];
@@ -476,7 +496,8 @@ bool Install(HANDLE singleton = nullptr) {
         DeleteFileW(stage);
         return false;
     }
-    if (MoveFileExW(stage, job.exe, MOVEFILE_WRITE_THROUGH)) {
+    const bool installed = MoveFileExW(stage, job.exe, MOVEFILE_WRITE_THROUGH) != FALSE;
+    if (installed) {
         if (Restart(true)) return true;
         if (!QuarantineCandidate(stage)) {
             MessageBoxW(nullptr, backup, job.ru ? L"Путь к резервной копии" : L"Backup location", MB_ICONERROR);
@@ -485,6 +506,9 @@ bool Install(HANDLE singleton = nullptr) {
     }
     if (MoveForRollback(backup, job.exe)) {
         DeleteFileW(stage);
+        // A failed file move says nothing about the candidate's ability to start.
+        if (installed) RegSetKeyValueW(HKEY_CURRENT_USER, key, failedDigest, REG_BINARY,
+                                       job.digest, sizeof(job.digest));
         // A restored copy starts normally. Never supervise a second restart.
         if (singleton) CloseHandle(singleton);
         restored = true;

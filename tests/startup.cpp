@@ -4,13 +4,16 @@
 #include <winhttp.h>
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
 HINTERNET NoNetwork(...) { assert(false); return nullptr; }
-LSTATUS NoRegistry(...) { assert(false); return ERROR_ACCESS_DENIED; }
+LSTATUS SaveDigest(HKEY, PCWSTR, PCWSTR, DWORD, const void*, DWORD);
+LSTATUS ReadDigest(HKEY, PCWSTR, PCWSTR, DWORD, DWORD*, void*, DWORD*);
 #define WinHttpOpen NoNetwork
-#define RegSetKeyValueW NoRegistry
+#define RegSetKeyValueW SaveDigest
+#define RegGetValueW ReadDigest
 int NoDialog(...) { return IDCANCEL; }
 #define MessageBoxW NoDialog
 #include "../updates.cpp"
@@ -41,6 +44,28 @@ std::vector<BYTE> Load(const Path& path) {
     return data;
 }
 
+// Each test installer is a fresh process. Never touch the user's registry.
+BYTE saved[32];
+DWORD savedSize;
+LSTATUS SaveDigest(HKEY root, PCWSTR key, PCWSTR name, DWORD type, const void* data, DWORD size) {
+    assert(root == HKEY_CURRENT_USER && !wcscmp(key, updates::key));
+    assert(!wcscmp(name, L"LastFailedDigest") && type == REG_BINARY && size == sizeof(saved));
+    assert(!savedSize && Load(updates::job.exe).back() == 'O');
+    memcpy(saved, data, size);
+    savedSize = size;
+    return ERROR_SUCCESS;
+}
+LSTATUS ReadDigest(HKEY root, PCWSTR key, PCWSTR name, DWORD flags, DWORD* type, void* data, DWORD* size) {
+    assert(root == HKEY_CURRENT_USER && !wcscmp(key, updates::key));
+    assert(!wcscmp(name, L"LastFailedDigest") && (flags & RRF_RT_REG_BINARY));
+    if (!savedSize) return ERROR_FILE_NOT_FOUND;
+    assert(*size >= savedSize);
+    if (type) *type = REG_BINARY;
+    memcpy(data, saved, savedSize);
+    *size = savedSize;
+    return ERROR_SUCCESS;
+}
+
 // Run Install from the actual file being replaced, including on rollback.
 int InstallFromCopy(const Path& exe, BYTE mode) {
     auto image = Load(candidate);
@@ -52,7 +77,28 @@ int InstallFromCopy(const Path& exe, BYTE mode) {
     assert(j.target == (99ULL << 48) && j.target != updates::FileVersion(j.exe));
     j.image = image.data();
     j.size = static_cast<DWORD>(image.size());
-    return updates::Install() == (mode != 'F') ? 0 : 1;
+    auto hash = [&] {
+        assert(BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, j.image, j.size,
+                          j.digest, sizeof(j.digest)) == 0);
+    };
+    hash();
+    assert(!updates::FailedBuild());
+    assert(updates::Install() == (mode != 'F'));
+    if (mode != 'F') {
+        assert(!savedSize);
+        return 0;
+    }
+    assert(savedSize == sizeof(j.digest) && !memcmp(saved, j.digest, savedSize));
+    assert(updates::FailedBuild());
+    --savedSize;
+    assert(!updates::FailedBuild());
+    ++savedSize;
+    j.digest[31] ^= 1;
+    assert(!updates::FailedBuild());
+    image.back() = 'A'; // Corrected candidate, still version 99.0.0.
+    hash();
+    assert(!updates::FailedBuild());
+    return 0;
 }
 
 int Child(const Path& exe) {
