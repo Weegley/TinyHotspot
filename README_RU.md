@@ -6,6 +6,8 @@
 
 [English](README.md) · **Русский** · [Сайт](https://weegley.github.io/TinyHotspot/ru/)
 
+Руководства: [Как включать мобильный хот-спот Windows автоматически](https://weegley.github.io/TinyHotspot/ru/mobile-hotspot-autostart/).
+
 **Всего 25 КБ.** Один EXE без установки включает раздачу Wi-Fi при входе в Windows и восстанавливает её, если система отключила хот-спот. Число подключённых устройств видно в трее. Работает в Windows 10 и 11 x64. Нужен адаптер Wi-Fi с поддержкой мобильного хот-спота.
 
 **[Скачать TinyHotspot.exe](https://github.com/Weegley/TinyHotspot/releases/latest/download/TinyHotspot.exe)** · [История изменений](CHANGELOG.md) · [Все версии](https://github.com/Weegley/TinyHotspot/releases)

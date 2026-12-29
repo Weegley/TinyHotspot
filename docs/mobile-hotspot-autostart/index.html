@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to start Windows Mobile Hotspot automatically at sign-in — TinyHotspot</title>
+  <meta name="description" content="Automatically start a Wi-Fi hotspot on Windows 10 and 11 and restore it if sharing stops, using TinyHotspot.">
+  <link rel="canonical" href="https://weegley.github.io/TinyHotspot/mobile-hotspot-autostart/">
+  <link rel="alternate" hreflang="en" href="https://weegley.github.io/TinyHotspot/mobile-hotspot-autostart/">
+  <link rel="alternate" hreflang="ru" href="https://weegley.github.io/TinyHotspot/ru/mobile-hotspot-autostart/">
+  <link rel="alternate" hreflang="x-default" href="https://weegley.github.io/TinyHotspot/mobile-hotspot-autostart/">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="icon" href="../icon.ico">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="TinyHotspot">
+  <meta property="og:title" content="How to start Windows Mobile Hotspot automatically at sign-in — TinyHotspot">
+  <meta property="og:description" content="Automatically start a Wi-Fi hotspot on Windows 10 and 11 and restore it if sharing stops, using TinyHotspot.">
+  <meta property="og:url" content="https://weegley.github.io/TinyHotspot/mobile-hotspot-autostart/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="ru_RU">
+  <meta property="og:image" content="https://weegley.github.io/TinyHotspot/preview-en.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How to start Windows Mobile Hotspot automatically at sign-in — TinyHotspot">
+  <meta name="twitter:description" content="Automatically start a Wi-Fi hotspot on Windows 10 and 11 and restore it if sharing stops, using TinyHotspot.">
+  <meta name="twitter:image" content="https://weegley.github.io/TinyHotspot/preview-en.png">
+  <style>
+    .guide {max-width: 850px; overflow-wrap: anywhere;}
+    .guide h1 {font-size: clamp(2rem, 5vw, 3rem);}
+    .guide h2 {font-size: 1.5rem; margin: 2rem 0 .8rem;}
+    .guide li {margin-bottom: .65rem;}
+    .guide .app-preview {max-width: 700px; margin: 1.5rem auto;}
+    .guide .app-preview img {max-width: 100%; height: auto;}
+  </style>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "How to start Windows Mobile Hotspot automatically at sign-in",
+  "description": "Automatically start a Wi-Fi hotspot on Windows 10 and 11 and restore it if sharing stops, using TinyHotspot.",
+  "url": "https://weegley.github.io/TinyHotspot/mobile-hotspot-autostart/",
+  "mainEntityOfPage": "https://weegley.github.io/TinyHotspot/mobile-hotspot-autostart/",
+  "inLanguage": "en",
+  "author": {
+    "@type": "Person",
+    "name": "Weegley",
+    "url": "https://github.com/Weegley"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "Weegley",
+    "url": "https://weegley.github.io/"
+  },
+  "image": "https://weegley.github.io/TinyHotspot/preview-en.png",
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "TinyHotspot",
+    "url": "https://weegley.github.io/TinyHotspot/"
+  }
+}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header wrap">
+    <a class="brand" href="https://weegley.github.io/TinyHotspot/">TinyHotspot</a>
+    <nav aria-label="Navigation"><a href="https://weegley.github.io/TinyHotspot/">Home</a><a href="https://github.com/Weegley/TinyHotspot/releases/latest">Download</a><a class="language" href="https://weegley.github.io/TinyHotspot/ru/mobile-hotspot-autostart/" lang="ru" hreflang="ru">Русский</a></nav>
+  </header>
+  <main id="main" class="wrap guide">
+    <article class="section">
+      <h1>How to start Windows Mobile Hotspot automatically at sign-in</h1>
+      <p>If you use a Windows PC as a Wi-Fi access point, turning on Mobile hotspot every time you sign in can be inconvenient. TinyHotspot is a lightweight utility that starts the built-in Windows hotspot at sign-in and checks whether sharing has stopped.</p>
+<h2>Set up hotspot autostart</h2><ol><li>Open <strong>Settings → Network &amp; internet → Mobile hotspot</strong> in Windows. Choose the internet connection to share, configure the hotspot name and password and test that a phone or other device can connect.</li><li>Download TinyHotspot.exe into a permanent personal folder and run it. Sharing starts immediately, and <strong>Start at sign-in</strong> is enabled by default.</li><li>Sign out and sign back in to test automatic startup. The tray icon shows the hotspot state and connected device count.</li></ol>
+<h2>What if the mobile hotspot turns off?</h2><p>TinyHotspot checks the running hotspot every 15 seconds and makes up to three restart attempts. If the network is not ready at sign-in, it makes up to ten startup attempts, 30 seconds apart. Check the connection and use Retry in the menu if attempts fail.</p>
+<h2>What it does not do</h2><p>TinyHotspot uses the built-in Mobile hotspot feature, so a compatible Wi-Fi adapter and a working Windows hotspot are required. It runs after user sign-in, not before Windows login. Selecting Stop hotspot pauses automatic restarts until you start sharing manually or relaunch the app.</p>
+      
+      <p><a class="button primary" href="https://weegley.github.io/TinyHotspot/">Features and download TinyHotspot</a></p>
+    </article>
+  </main>
+  <footer class="site-footer wrap"><a href="https://weegley.github.io/TinyHotspot/">TinyHotspot</a><a href="https://github.com/Weegley/TinyHotspot/blob/main/README.md">Documentation</a><a href="https://weegley.github.io/">All Weegley utilities</a></footer>
+</body>
+</html>

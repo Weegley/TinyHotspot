@@ -6,7 +6,9 @@
 
 **English** · [Русский](README_RU.md) · [Website](https://weegley.github.io/TinyHotspot/)
 
-**Just 25 KB.** One portable EXE starts your Wi-Fi hotspot at sign-in and restores sharing if Windows turns it off. Check the connected device count in the tray. Works on Windows 10 and 11 x64. Requires a Wi-Fi adapter that supports Mobile Hotspot.
+Guides: [How to start Windows Mobile Hotspot automatically at sign-in](https://weegley.github.io/TinyHotspot/mobile-hotspot-autostart/).
+
+**Just 25 KB.** One portable EXE starts Windows Mobile Hotspot automatically at sign-in and restores sharing if Windows turns it off. Check the connected device count in the tray. Works on Windows 10 and 11 x64. Requires a Wi-Fi adapter that supports Mobile Hotspot.
 
 **[Download TinyHotspot.exe](https://github.com/Weegley/TinyHotspot/releases/latest/download/TinyHotspot.exe)** · [Changelog](CHANGELOG.md) · [Releases](https://github.com/Weegley/TinyHotspot/releases)
 

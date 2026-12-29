@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Как включать мобильный хот-спот Windows автоматически — TinyHotspot</title>
+  <meta name="description" content="Автозапуск мобильного хот-спота при входе в Windows 10 и 11 и восстановление раздачи Wi-Fi после отключения.">
+  <link rel="canonical" href="https://weegley.github.io/TinyHotspot/ru/mobile-hotspot-autostart/">
+  <link rel="alternate" hreflang="en" href="https://weegley.github.io/TinyHotspot/mobile-hotspot-autostart/">
+  <link rel="alternate" hreflang="ru" href="https://weegley.github.io/TinyHotspot/ru/mobile-hotspot-autostart/">
+  <link rel="alternate" hreflang="x-default" href="https://weegley.github.io/TinyHotspot/mobile-hotspot-autostart/">
+  <link rel="stylesheet" href="../../style.css">
+  <link rel="icon" href="../../icon.ico">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="TinyHotspot">
+  <meta property="og:title" content="Как включать мобильный хот-спот Windows автоматически — TinyHotspot">
+  <meta property="og:description" content="Автозапуск мобильного хот-спота при входе в Windows 10 и 11 и восстановление раздачи Wi-Fi после отключения.">
+  <meta property="og:url" content="https://weegley.github.io/TinyHotspot/ru/mobile-hotspot-autostart/">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:image" content="https://weegley.github.io/TinyHotspot/preview-ru.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Как включать мобильный хот-спот Windows автоматически — TinyHotspot">
+  <meta name="twitter:description" content="Автозапуск мобильного хот-спота при входе в Windows 10 и 11 и восстановление раздачи Wi-Fi после отключения.">
+  <meta name="twitter:image" content="https://weegley.github.io/TinyHotspot/preview-ru.png">
+  <style>
+    .guide {max-width: 850px; overflow-wrap: anywhere;}
+    .guide h1 {font-size: clamp(2rem, 5vw, 3rem);}
+    .guide h2 {font-size: 1.5rem; margin: 2rem 0 .8rem;}
+    .guide li {margin-bottom: .65rem;}
+    .guide .app-preview {max-width: 700px; margin: 1.5rem auto;}
+    .guide .app-preview img {max-width: 100%; height: auto;}
+  </style>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Как включать мобильный хот-спот Windows автоматически",
+  "description": "Автозапуск мобильного хот-спота при входе в Windows 10 и 11 и восстановление раздачи Wi-Fi после отключения.",
+  "url": "https://weegley.github.io/TinyHotspot/ru/mobile-hotspot-autostart/",
+  "mainEntityOfPage": "https://weegley.github.io/TinyHotspot/ru/mobile-hotspot-autostart/",
+  "inLanguage": "ru",
+  "author": {
+    "@type": "Person",
+    "name": "Weegley",
+    "url": "https://github.com/Weegley"
+  },
+  "publisher": {
+    "@type": "Person",
+    "name": "Weegley",
+    "url": "https://weegley.github.io/"
+  },
+  "image": "https://weegley.github.io/TinyHotspot/preview-ru.png",
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "TinyHotspot",
+    "url": "https://weegley.github.io/TinyHotspot/ru/"
+  }
+}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">К содержанию</a>
+  <header class="site-header wrap">
+    <a class="brand" href="https://weegley.github.io/TinyHotspot/ru/">TinyHotspot</a>
+    <nav aria-label="Навигация"><a href="https://weegley.github.io/TinyHotspot/ru/">Главная</a><a href="https://github.com/Weegley/TinyHotspot/releases/latest">Скачать</a><a class="language" href="https://weegley.github.io/TinyHotspot/mobile-hotspot-autostart/" lang="en" hreflang="en">English</a></nav>
+  </header>
+  <main id="main" class="wrap guide">
+    <article class="section">
+      <h1>Как включать мобильный хот-спот Windows автоматически</h1>
+      <p>Если компьютер раздаёт интернет по Wi-Fi, включать мобильный хот-спот при каждом входе в Windows неудобно. TinyHotspot запускает встроенную раздачу автоматически и следит за её состоянием.</p>
+<h2>Настройка автозапуска хот-спота</h2><ol><li>Откройте <strong>«Параметры → Сеть и Интернет → Мобильный хот-спот»</strong>. Выберите подключение для раздачи, задайте имя сети и пароль, проверьте подключение с телефона.</li><li>Скачайте TinyHotspot.exe в постоянную личную папку и запустите. Раздача начнётся сразу, автозапуск включён по умолчанию.</li><li>Выйдите из учётной записи и войдите снова, чтобы проверить автоматический запуск. Значок в трее показывает состояние раздачи и число устройств.</li></ol>
+<h2>Если мобильный хот-спот отключается</h2><p>TinyHotspot проверяет состояние раздачи каждые 15 секунд и делает до трёх попыток восстановления. Если сеть ещё не готова при входе, программа повторяет старт до десяти раз с интервалом 30 секунд. Если попытки закончились, проверьте интернет и выберите повторную попытку в меню.</p>
+<h2>Ограничения</h2><p>Нужен адаптер Wi-Fi, поддерживающий встроенный мобильный хот-спот Windows. Программа запускается после входа пользователя, а не до экрана входа. Команда «Выключить хот-спот» приостанавливает автоматическое восстановление до ручного включения или перезапуска приложения.</p>
+      
+      <p><a class="button primary" href="https://weegley.github.io/TinyHotspot/ru/">Возможности и загрузка TinyHotspot</a></p>
+    </article>
+  </main>
+  <footer class="site-footer wrap"><a href="https://weegley.github.io/TinyHotspot/ru/">TinyHotspot</a><a href="https://github.com/Weegley/TinyHotspot/blob/main/README_RU.md">Документация</a><a href="https://weegley.github.io/ru/">Все программы Weegley</a></footer>
+</body>
+</html>
