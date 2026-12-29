@@ -1,0 +1,27 @@
+name: Check TinyHotspot size markers
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'README*'
+      - 'docs/**'
+      - 'scripts/size-markers.ps1'
+      - 'tests/size-markers.ps1'
+      - '.github/workflows/CheckSizeMarkers.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check README, Pages metadata and JSON-LD
+        shell: pwsh
+        run: ./tests/size-markers.ps1

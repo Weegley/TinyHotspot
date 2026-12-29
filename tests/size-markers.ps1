@@ -8,7 +8,14 @@ function Assert-Rejected([string]$Text) {
 }
 
 foreach ($name in 'README.md', 'README_RU.md', 'docs/index.html', 'docs/ru/index.html') {
-    $text = [IO.File]::ReadAllText((Join-Path "$PSScriptRoot/.." $name))
+    try {
+        $text = [IO.File]::ReadAllText((Join-Path "$PSScriptRoot/.." $name))
+        $null = Update-TinySizeMarkers $text $name 37
+    } catch {
+        if ($env:GITHUB_ACTIONS) { Write-Host "::error file=${name}::$($_.Exception.Message)" }
+        throw
+    }
+    Write-Host "Valid TinyHotspot size markers in $name"
     $open = '<!--tinyhotspot-size-->'
     $close = '<!--/tinyhotspot-size-->'
     $number = [regex]::Match($text, "$open([0-9]+)$close").Groups[1].Value

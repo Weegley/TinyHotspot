@@ -1,43 +1,62 @@
 name: Update TinyHotspot listings
 
-# Each caller checks out its own files and writes with its built-in token.
+# Push checks are read-only. Only scheduled and manual syncs write to main.
 on:
   workflow_call:
+    inputs:
+      check_only:
+        type: boolean
+        default: false
 
 jobs:
   sync:
-    if: github.ref == 'refs/heads/main' && (github.repository == 'Weegley/Weegley' || github.repository == 'Weegley/weegley.github.com')
+    if: (inputs.check_only || github.ref == 'refs/heads/main') && (github.repository == 'Weegley/Weegley' || github.repository == 'Weegley/weegley.github.com')
     runs-on: windows-2022
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Sync the TinyHotspot entry with the latest public EXE
+        with:
+          persist-credentials: ${{ !inputs.check_only }}
+      - name: Validate TinyHotspot size markers and optionally sync
         shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
+          CHECK_ONLY: ${{ inputs.check_only }}
+          GH_TOKEN: ${{ !inputs.check_only && github.token || '' }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $release = gh api repos/Weegley/TinyHotspot/releases/latest | ConvertFrom-Json
-          if ($LASTEXITCODE) { throw 'Cannot read latest release' }
-          $asset = @($release.assets | Where-Object { $_.name -ceq 'TinyHotspot.exe' -and $_.state -eq 'uploaded' })
-          if ($asset.Count -ne 1 -or $asset[0].size -le 0 -or $asset[0].size -gt 1MB) { throw 'Unexpected asset' }
-          $kb = [int][Math]::Round($asset[0].size / 1000.0, [MidpointRounding]::AwayFromZero)
-          Write-Host "$($release.tag_name) - $($asset[0].size) bytes ($kb KB)"
+          $checkOnly = $env:CHECK_ONLY -eq 'true'
+          if (!$checkOnly) {
+              $release = gh api repos/Weegley/TinyHotspot/releases/latest | ConvertFrom-Json
+              if ($LASTEXITCODE) { throw 'Cannot read latest release' }
+              $asset = @($release.assets | Where-Object { $_.name -ceq 'TinyHotspot.exe' -and $_.state -eq 'uploaded' })
+              if ($asset.Count -ne 1 -or $asset[0].size -le 0 -or $asset[0].size -gt 1MB) { throw 'Unexpected asset' }
+              $kb = [int][Math]::Round($asset[0].size / 1000.0, [MidpointRounding]::AwayFromZero)
+              Write-Host "$($release.tag_name) - $($asset[0].size) bytes ($kb KB)"
+          }
           $catalog = $env:GITHUB_REPOSITORY -eq 'Weegley/weegley.github.com'
           $files = @('README.md')
           if ($catalog) { $files += 'index.html', 'ru/index.html' }
           # Same inline marker contract as scripts/size-markers.ps1 in TinyHotspot.
           $pattern = '(?<=<!--tinyhotspot-size-->)[0-9]+(?=<!--/tinyhotspot-size-->)'
           foreach ($path in $files) {
+              if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
+                  throw "Missing TinyHotspot listing file: $path"
+              }
               $file = (Resolve-Path -LiteralPath $path).Path
               $text = [IO.File]::ReadAllText($file)
               if ([regex]::Matches($text, $pattern).Count -ne 1 -or
                   [regex]::Matches($text, '<!--/?tinyhotspot-size-->').Count -ne 2) {
+                  Write-Host "::error file=${path}::Expected exactly one TinyHotspot size marker around an integer."
                   throw "Missing, invalid or duplicate TinyHotspot size marker in $path"
+              }
+              if ($checkOnly) {
+                  Write-Host "Valid TinyHotspot size marker in $path"
+                  continue
               }
               $updated = $text -creplace $pattern, "$kb"
               if ($updated -cne $text) { [IO.File]::WriteAllText($file, $updated) }
           }
+          if ($checkOnly) { return }
           git diff --quiet
           $changed = $LASTEXITCODE -eq 1
           if ($LASTEXITCODE -gt 1) { throw 'Cannot compare files' }
