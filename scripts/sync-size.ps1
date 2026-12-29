@@ -3,6 +3,7 @@
 param([version]$Version, [string]$Notes, [long]$Bytes)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/changelog.ps1"
+. "$PSScriptRoot/size-markers.ps1"
 $repo = $env:GITHUB_REPOSITORY
 if ($repo -cne 'Weegley/TinyHotspot' -or $env:GITHUB_REF -cne 'refs/heads/main') {
     throw 'Unexpected documentation sync context'
@@ -13,9 +14,7 @@ function Update-TinyFiles([string]$Root, [int]$KB) {
     foreach ($name in 'README.md', 'README_RU.md', 'docs/index.html', 'docs/ru/index.html') {
         $path = Join-Path $Root $name
         $text = [IO.File]::ReadAllText($path)
-        $pattern = if ($name -match '_RU|/ru/') { '(?<=Всего )\d+(?= КБ\b)' } else { '(?<=Just )\d+(?= KB\b)' }
-        if ($text -cnotmatch $pattern) { throw "Missing EXE size in $name" }
-        $updated = $text -creplace $pattern, "$KB"
+        $updated = Update-TinySizeMarkers $text $name $KB
         if ($updated -cne $text) {
             [IO.File]::WriteAllText($path, $updated)
             $changed += $name
