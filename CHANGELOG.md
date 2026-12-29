@@ -1,11 +1,15 @@
 ## v0.1.5
 
+> [v0.1.5](https://github.com/Weegley/TinyHotspot/releases/tag/v0.1.5)
+
 ### What's new
 
+- The portable EXE is about 26 KB (26112 bytes), including the updater.
 - Starting with 0.1.5, TinyHotspot remembers the SHA-256 of the last build that triggered a rollback. Background checks skip it and manual checks show a warning. A fixed build with the same version number and a different SHA-256 is offered as usual.
 
 ### Что нового
 
+- Один EXE со встроенным обновлением занимает около 26 КБ (26112 байт).
 - Начиная с 0.1.5 TinyHotspot запоминает SHA-256 последней сборки, вызвавшей откат. Фоновая проверка пропускает её, а ручная показывает предупреждение. Исправленную сборку с тем же номером версии и другим SHA-256 программа предложит как обычно.
 
 ## v0.1.4
