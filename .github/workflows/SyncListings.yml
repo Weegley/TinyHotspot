@@ -1,0 +1,59 @@
+name: Update TinyHotspot listings
+
+# Each caller checks out its own files and writes with its built-in token.
+on:
+  workflow_call:
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main' && (github.repository == 'Weegley/Weegley' || github.repository == 'Weegley/weegley.github.com')
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync the TinyHotspot entry with the latest public EXE
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = gh api repos/Weegley/TinyHotspot/releases/latest | ConvertFrom-Json
+          if ($LASTEXITCODE) { throw 'Cannot read latest release' }
+          $asset = @($release.assets | Where-Object { $_.name -ceq 'TinyHotspot.exe' -and $_.state -eq 'uploaded' })
+          if ($asset.Count -ne 1 -or $asset[0].size -le 0 -or $asset[0].size -gt 1MB) { throw 'Unexpected asset' }
+          $kb = [int][Math]::Round($asset[0].size / 1000.0, [MidpointRounding]::AwayFromZero)
+          Write-Host "$($release.tag_name) - $($asset[0].size) bytes ($kb KB)"
+          function Set-ListingSize($path, $anchor, $ru = $false) {
+              $file = (Resolve-Path $path).Path
+              $text = [IO.File]::ReadAllText($file)
+              $lines = $text.Split([char]10)
+              $indices = @(0..($lines.Length-1) | Where-Object { $lines[$_].Contains($anchor) })
+              if ($indices.Count -ne 1) { throw "Missing or duplicate TinyHotspot entry in $path" }
+              $i = $indices[0]
+              if ($anchor -eq '## TinyHotspot ') { $i += 2 }
+              $pattern = if ($ru) { '(?<=Всего )\d+(?= КБ\.)' } else { '(?<=Just )\d+(?= KB\.)' }
+              if ([regex]::Matches($lines[$i], $pattern).Count -ne 1) { throw "Unexpected size in $path" }
+              $lines[$i] = $lines[$i] -creplace $pattern, "$kb"
+              [IO.File]::WriteAllText($file, ($lines -join [char]10))
+          }
+          $catalog = $env:GITHUB_REPOSITORY -eq 'Weegley/weegley.github.com'
+          if ($catalog) {
+              Set-ListingSize 'README.md' '[TinyHotspot]('
+              Set-ListingSize 'index.html' 'TinyHotspot/icon.ico'
+              Set-ListingSize 'ru/index.html' 'TinyHotspot/icon.ico' $true
+          } else {
+              Set-ListingSize 'README.md' '## TinyHotspot '
+          }
+          git diff --quiet
+          $changed = $LASTEXITCODE -eq 1
+          if ($LASTEXITCODE -gt 1) { throw 'Cannot compare files' }
+          if ($changed) {
+              git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -am 'Refresh TinyHotspot download size'
+              if ($LASTEXITCODE) { throw 'Cannot commit size' }
+              git push origin HEAD:main
+              if ($LASTEXITCODE) { throw 'Cannot push size' }
+          }
+          if ($catalog -and ($changed -or $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -or [int]$env:GITHUB_RUN_ATTEMPT -gt 1)) {
+              gh api --method POST "repos/$env:GITHUB_REPOSITORY/pages/builds" --silent
+              if ($LASTEXITCODE) { throw 'Cannot request catalog build' }
+          }

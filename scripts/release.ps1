@@ -14,7 +14,9 @@ if ($hash -cne $env:TINY_SHA256 -or
     [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path $manifest))) -cne "$version $hash") {
     throw 'The release files differ from the verified build'
 }
-$notes = (Get-TinyChangelog (Get-Content CHANGELOG.md -Raw -Encoding utf8) $version).Notes
+$source = Get-Content CHANGELOG.md -Raw -Encoding utf8
+$localBytes = (Get-Item -LiteralPath $exe).Length
+$notes = (Get-TinyChangelog $source $version -Bytes $localBytes).Notes
 $notesFile = Join-Path $env:RUNNER_TEMP 'tinyhotspot-notes.md'
 [IO.File]::WriteAllText($notesFile, $notes)
 
@@ -47,6 +49,11 @@ if ($creating) {
 $raw = gh api "repos/$repo/releases/tags/$tag"
 if ($LASTEXITCODE) { throw 'Cannot confirm publication' }
 $release = $raw | ConvertFrom-Json
+$uploaded = @($release.assets | Where-Object name -CEQ 'TinyHotspot.exe')
+if ($uploaded.Count -ne 1 -or $uploaded[0].size -le 0 -or ($creating -and $uploaded[0].size -ne $localBytes)) {
+    throw 'Missing or mismatched published EXE size'
+}
+$notes = (Get-TinyChangelog $source $version -Bytes $uploaded[0].size).Notes
 if ($release.draft -or $release.prerelease -or $release.body.Replace([string][char]13, '').Trim() -cne $notes.Trim()) {
     throw 'Expected a stable release with the tested notes'
 }
@@ -64,23 +71,4 @@ $expected = [Text.Encoding]::ASCII.GetBytes("$version $publishedHash")
 $expectedHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($expected)).ToLowerInvariant()
 if ((Get-AssetHash 'TinyHotspot.txt') -cne $expectedHash) { throw 'Published manifest digest mismatch' }
 
-# The file SHA guards concurrent changes. Only link the section whose notes we tested.
-$endpoint = "repos/$repo/contents/CHANGELOG.md"
-for ($attempt = 1; $attempt -le 3; $attempt++) {
-    $raw = gh api "$($endpoint)?ref=main"
-    if ($LASTEXITCODE) { throw 'Cannot read current CHANGELOG.md' }
-    $file = $raw | ConvertFrom-Json
-    $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($file.content))
-    $entry = Get-TinyChangelog $text $version $notes
-    if ($entry.Published) { return }
-    $body = @{
-        message = "Record $tag in CHANGELOG.md [skip ci]"
-        content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($entry.Changelog))
-        branch = 'main'
-        sha = $file.sha
-    } | ConvertTo-Json -Compress
-    $body | gh api --method PUT $endpoint --input - --silent
-    if (!$LASTEXITCODE) { return }
-    Start-Sleep -Seconds 2
-}
-throw "Published $tag but could not update CHANGELOG.md"
+& "$PSScriptRoot/sync-size.ps1" -Version $version -Notes $notes -Bytes $uploaded[0].size

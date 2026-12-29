@@ -1,5 +1,10 @@
+function Get-TinyKilobytes([long]$Bytes) {
+    if ($Bytes -le 0 -or $Bytes -gt 1MB) { throw 'Invalid TinyHotspot.exe byte count' }
+    [int][Math]::Round($Bytes / 1000.0, [MidpointRounding]::AwayFromZero)
+}
+
 function Get-TinyChangelog {
-    param([string]$Text, [version]$Version, [string]$SourceNotes)
+    param([string]$Text, [version]$Version, [string]$SourceNotes, [long]$Bytes = 0)
     if ($Version.Build -lt 0 -or $Version.Revision -ge 0) { throw 'Expected a three-part version' }
     $tag = "v$Version"
     $text = $Text.Replace([string][char]13, '')
@@ -17,8 +22,19 @@ function Get-TinyChangelog {
         throw "Missing or duplicate English/Russian notes for $tag"
     }
     $nl = [char]10
+    # Authors write only the changes. Freeze the decimal size of this version once.
+    if (!$published -and $Bytes) {
+        $kb = Get-TinyKilobytes $Bytes
+        $en = "- The portable EXE is about $kb KB ($Bytes bytes), including the updater."
+        $ru = "- Один EXE со встроенным обновлением занимает около $kb КБ ($Bytes байт)."
+        $body = "### What's new$nl$nl$en$nl$($Matches.en.Trim())$nl$nl### Что нового$nl$nl$ru$nl$($Matches.ru.Trim())"
+    }
     $notes = "$heading$nl$nl$body$nl"
     if ($SourceNotes -and $SourceNotes -cne $notes) { throw "Notes for $tag changed since the build" }
-    if (!$published) { $text = $text.Insert($section.Groups['body'].Index, "$nl$link$nl") }
+    if (!$published) {
+        $original = $section.Groups['body']
+        $suffix = if ($section.Index + $section.Length -lt $text.Length) { "$nl$nl" } else { "$nl" }
+        $text = $text.Remove($original.Index, $original.Length).Insert($original.Index, "$nl$link$nl$nl$body$suffix")
+    }
     [pscustomobject]@{ Notes = $notes; Changelog = $text; Published = $published }
 }

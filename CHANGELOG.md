@@ -1,3 +1,15 @@
+## v0.1.1
+
+### What's new
+
+- If the update check or download times out, loses the connection, receives an incomplete response or encounters a temporary server error, TinyHotspot tries once more after one second.
+- Manual checks now show the failed request and error code. The latest transfer error is saved locally, even if the retry succeeds.
+
+### Что нового
+
+- При тайм-ауте, обрыве соединения, неполном ответе или временной ошибке сервера TinyHotspot через секунду повторяет проверку или загрузку один раз.
+- При ручной проверке видны этап сбоя и код ошибки. Последняя ошибка передачи сохраняется на компьютере, даже если повторная попытка прошла успешно.
+
 ## v0.1.0
 
 > [v0.1.0](https://github.com/Weegley/TinyHotspot/releases/tag/v0.1.0)

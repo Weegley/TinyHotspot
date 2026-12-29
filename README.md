@@ -6,7 +6,7 @@
 
 **English** · [Русский](README_RU.md) · [Website](https://weegley.github.io/TinyHotspot/)
 
-TinyHotspot starts Windows Mobile Hotspot at sign-in and restores it if Windows turns it off. One portable EXE for Windows 10 and 11 x64. Requires a Wi-Fi adapter that supports Mobile Hotspot.
+**Just 21 KB.** One portable EXE starts your Wi-Fi hotspot at sign-in and restores sharing if Windows turns it off. Check the connected device count in the tray. Works on Windows 10 and 11 x64. Requires a Wi-Fi adapter that supports Mobile Hotspot.
 
 **[Download TinyHotspot.exe](https://github.com/Weegley/TinyHotspot/releases/latest/download/TinyHotspot.exe)** · [Changelog](CHANGELOG.md) · [Releases](https://github.com/Weegley/TinyHotspot/releases)
 
@@ -24,11 +24,13 @@ TinyHotspot retries startup up to 10 times, 30 seconds apart. It checks the runn
 
 TinyHotspot checks GitHub Releases weekly or when you choose **Check for updates**. Confirm to download and restart. It verifies the SHA-256 and file version and saves the previous EXE alongside the new one. Only `TinyHotspot.exe` is needed for manual installation.
 
+If a transfer fails temporarily, TinyHotspot retries once after one second. The last transfer error is stored in `HKCU\Software\TinyHotspot\LastUpdateError` with the UTC time, file type, attempt and code.
+
 To remove it, turn off **Start at sign-in**, exit and delete the EXE and any backups.
 
 ## Build and release
 
-Run `build.cmd` with Visual Studio 2022 or later, the C++ x64 tools and Windows SDK installed. The build uses Win32 and WinRT without the CRT.
+Run `build.cmd` with Visual Studio 2022 or later, the C++ x64 tools and Windows SDK installed. Run `build.cmd test` to include the offline updater tests. The build uses Win32 and WinRT without the CRT.
 
 For a release, bump [version.h](version.h) and add a matching bilingual section to [CHANGELOG.md](CHANGELOG.md). On a code push to `main`, [GitHub Actions](.github/workflows/WindowsRelease.yml) builds the EXE, publishes it with the update manifest and links the release in the changelog.
 

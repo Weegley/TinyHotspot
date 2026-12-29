@@ -78,35 +78,113 @@ bool Parse(const BYTE* s, DWORD n) {
     return i == n;
 }
 
-// Reserve one extra byte so that oversized or truncated responses fail closed.
-DWORD Fetch(const wchar_t* path, BYTE* bytes, DWORD capacity) {
-    auto session = WinHttpOpen(L"TinyHotspot", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-                              nullptr, nullptr, 0);
-    if (!session) return 0;
-    WinHttpSetTimeouts(session, 5000, 5000, 10000, 15000);
-    auto connection = WinHttpConnect(session, L"github.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
-    auto request = connection ? WinHttpOpenRequest(connection, L"GET", path, nullptr,
-                          nullptr, nullptr, WINHTTP_FLAG_SECURE | WINHTTP_FLAG_REFRESH) : nullptr;
-    DWORD total = 0, code = 0, length = sizeof(code);
-    if (request && WinHttpSendRequest(request, nullptr, 0, nullptr, 0, 0, 0) &&
-        WinHttpReceiveResponse(request, nullptr) &&
-        WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                            nullptr, &code, &length, nullptr) && code == 200) {
-        for (;;) {
-            DWORD got;
-            if (total == capacity ||
-                !WinHttpReadData(request, bytes + total, capacity - total, &got)) {
-                total = 0;
-                break;
-            }
-            if (!got) break;
-            total += got;
-        }
+struct InternetHandle {
+    HINTERNET value;
+    ~InternetHandle() { if (value) WinHttpCloseHandle(value); }
+};
+
+enum class Failure { None, Windows, Http, Incomplete, Invalid };
+struct Transfer {
+    Failure failure;
+    DWORD code; // byte count on success
+    PCWSTR stage;
+
+    bool retryable() const {
+        if (failure == Failure::Incomplete) return true;
+        if (failure == Failure::Http)
+            return code == 408 || code == 500 || code == 502 || code == 503 || code == 504;
+        return failure == Failure::Windows &&
+            (code == ERROR_WINHTTP_TIMEOUT || code == ERROR_WINHTTP_CANNOT_CONNECT ||
+             code == ERROR_WINHTTP_CONNECTION_ERROR || code == ERROR_WINHTTP_RESEND_REQUEST ||
+             code == ERROR_WINHTTP_NAME_NOT_RESOLVED);
     }
-    if (request) WinHttpCloseHandle(request);
-    if (connection) WinHttpCloseHandle(connection);
-    WinHttpCloseHandle(session);
-    return total;
+};
+
+bool SetTimeouts(HINTERNET handle, ULONGLONG deadline) {
+    auto now = GetTickCount64();
+    if (now >= deadline) {
+        SetLastError(ERROR_WINHTTP_TIMEOUT);
+        return false;
+    }
+    int left = static_cast<int>(deadline - now);
+    return WinHttpSetTimeouts(handle, left < 5000 ? left : 5000, left < 5000 ? left : 5000,
+                              left < 10000 ? left : 10000, left < 15000 ? left : 15000) != FALSE;
+}
+
+// Capture the failing operation's code before any handle is closed.
+Transfer FetchOnce(PCWSTR path, BYTE* bytes, DWORD capacity, ULONGLONG deadline) {
+    InternetHandle session{WinHttpOpen(L"TinyHotspot", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                                       nullptr, nullptr, 0)};
+    if (!session.value || !SetTimeouts(session.value, deadline))
+        return {Failure::Windows, GetLastError(), L"open"};
+    InternetHandle connection{WinHttpConnect(session.value, L"github.com", INTERNET_DEFAULT_HTTPS_PORT, 0)};
+    if (!connection.value) return {Failure::Windows, GetLastError(), L"connect"};
+    InternetHandle request{WinHttpOpenRequest(connection.value, L"GET", path, nullptr,
+                            nullptr, nullptr, WINHTTP_FLAG_SECURE | WINHTTP_FLAG_REFRESH)};
+    HINTERNET h = request.value;
+    if (!h) return {Failure::Windows, GetLastError(), L"request"};
+    if (!WinHttpSendRequest(h, nullptr, 0, nullptr, 0, 0, 0))
+        return {Failure::Windows, GetLastError(), L"send"};
+    if (!SetTimeouts(h, deadline) || !WinHttpReceiveResponse(h, nullptr))
+        return {Failure::Windows, GetLastError(), L"receive"};
+
+    DWORD status, size = sizeof(status);
+    if (!WinHttpQueryHeaders(h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                             nullptr, &status, &size, nullptr))
+        return {Failure::Windows, GetLastError(), L"status"};
+    if (status != 200) return {Failure::Http, status, L"HTTP"};
+
+    DWORD expected = 0;
+    size = sizeof(expected);
+    bool known = WinHttpQueryHeaders(h, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
+                                     nullptr, &expected, &size, nullptr) != FALSE;
+    if (!known) {
+        DWORD error = GetLastError();
+        if (error != ERROR_WINHTTP_HEADER_NOT_FOUND)
+            return {Failure::Windows, error, L"length"};
+    }
+    // Callers reserve one extra byte to detect oversize chunked responses.
+    if (known && expected >= capacity) return {Failure::Invalid, expected, L"size"};
+    DWORD total = 0;
+    while (total < capacity) {
+        DWORD got;
+        if (!SetTimeouts(h, deadline) || !WinHttpReadData(h, bytes + total, capacity - total, &got))
+            return {Failure::Windows, GetLastError(), L"read"};
+        if (!got) {
+            if (!total || (known && total < expected))
+                return {Failure::Incomplete, total, L"short"};
+            if (known && total > expected) break;
+            return {Failure::None, total, nullptr};
+        }
+        total += got;
+    }
+    return {Failure::Invalid, total, L"size"};
+}
+
+// Keep only the most recent failure, even if the retry succeeds. No URLs or payloads.
+wchar_t diagnostic[128];
+DWORD Fetch(PCWSTR path, BYTE* bytes, DWORD capacity, bool package = false) {
+    const auto deadline = GetTickCount64() + (package ? 300000 : 30000);
+    for (unsigned attempt = 1; ; ++attempt) {
+        // A fresh session and offset zero prevent mixing two different responses.
+        Transfer result = FetchOnce(path, bytes, capacity, deadline);
+        if (result.failure == Failure::None) {
+            diagnostic[0] = 0;
+            return result.code;
+        }
+        SYSTEMTIME utc;
+        GetSystemTime(&utc);
+        // All fields have fixed bounds. Only internal stage names are formatted.
+        int chars = wsprintfW(diagnostic, L"%04u-%02u-%02u %02u:%02u:%02u UTC | %s #%u | %s%s %u",
+            utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute, utc.wSecond,
+            package ? L"EXE" : L"TXT", attempt, result.failure == Failure::Windows ? L"WinHTTP " : L"",
+            result.stage, result.code);
+        RegSetKeyValueW(HKEY_CURRENT_USER, key, L"LastUpdateError", REG_SZ, diagnostic,
+                        (chars + 1) * sizeof(wchar_t));
+        if (attempt == 2 || !result.retryable() || GetTickCount64() + 2000 >= deadline) return 0;
+        Sleep(1000);
+        if (GetTickCount64() >= deadline) return 0;
+    }
 }
 
 bool Verified() {
@@ -153,7 +231,7 @@ bool Run() {
     lstrcatW(path, L"/TinyHotspot.exe");
     job.image = static_cast<BYTE*>(HeapAlloc(GetProcessHeap(), 0, limit + 1));
     if (!job.image) return false;
-    job.size = Fetch(path, job.image, limit + 1);
+    job.size = Fetch(path, job.image, limit + 1, true);
     if (!Verified()) return false;
     InterlockedExchange(&pending, 1);
     if (PostMessageW(job.owner, WM_CLOSE, 0, 0)) return true;
@@ -163,8 +241,14 @@ bool Run() {
 
 DWORD WINAPI Worker(void*) {
     if (!Run() && job.manual) {
-        Prompt(L"Не удалось получить или проверить обновление.",
-               L"Couldn't retrieve or verify the update.", MB_ICONERROR);
+        wchar_t message[216];
+        lstrcpyW(message, job.ru ? L"Не удалось получить или проверить обновление."
+                                 : L"Couldn't retrieve or verify the update.");
+        if (*diagnostic) {
+            lstrcatW(message, L"\n\n");
+            lstrcatW(message, diagnostic);
+        }
+        MessageBoxW(job.owner, message, L"TinyHotspot", MB_ICONERROR);
     }
     if (!InterlockedCompareExchange(&pending, 0, 0)) {
         if (job.image) HeapFree(GetProcessHeap(), 0, job.image);

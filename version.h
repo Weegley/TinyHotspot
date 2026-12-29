@@ -1,7 +1,7 @@
 #pragma once
 #define TINY_MAJOR 0
 #define TINY_MINOR 1
-#define TINY_PATCH 0
+#define TINY_PATCH 1
 
 #define TINY_STRING_IMPL(x) #x
 #define TINY_STRING(x) TINY_STRING_IMPL(x)
