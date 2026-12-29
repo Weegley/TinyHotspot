@@ -1,4 +1,5 @@
 #include "updates.h"
+#include "version.h"
 
 #ifdef TINYHOTSPOT_REPOSITORY
 #include <winhttp.h>
@@ -29,7 +30,15 @@ struct Job {
 Job job;
 LONG busy, pending;
 
-ULONGLONG FileVersion(const wchar_t* path) {
+bool MatchesString(void* data, PCWSTR field, PCWSTR expected) {
+    void* value;
+    UINT length;
+    return VerQueryValueW(data, field, &value, &length) &&
+           length == static_cast<UINT>(lstrlenW(expected) + 1) &&
+           !lstrcmpW(static_cast<PCWSTR>(value), expected);
+}
+
+ULONGLONG FileVersion(const wchar_t* path, bool checkIdentity = false) {
     DWORD unused;
     const DWORD n = GetFileVersionInfoSizeW(path, &unused);
     if (!n || n > limit) return 0;
@@ -39,7 +48,10 @@ ULONGLONG FileVersion(const wchar_t* path) {
     void* value;
     ULONGLONG version = 0;
     if (GetFileVersionInfoW(path, 0, n, data) &&
-        VerQueryValueW(data, L"\\", &value, &count) && count >= sizeof(VS_FIXEDFILEINFO)) {
+        VerQueryValueW(data, L"\\", &value, &count) && count >= sizeof(VS_FIXEDFILEINFO) &&
+        (!checkIdentity ||
+         (MatchesString(data, L"\\StringFileInfo\\040904b0\\ProductName", L"TinyHotspot") &&
+          MatchesString(data, L"\\StringFileInfo\\040904b0\\OriginalFilename", L"TinyHotspot.exe")))) {
         auto* info = static_cast<VS_FIXEDFILEINFO*>(value);
         version = (ULONGLONG(info->dwFileVersionMS) << 32) | info->dwFileVersionLS;
     }
@@ -281,6 +293,28 @@ void Check(HWND owner, bool russian, bool manual) {
 }
 
 namespace {
+// The lock prevents file replacement while Windows reads the version by path.
+// Delete through that same handle, never by a wildcard or a caller-supplied path.
+// False means a temporary lock or a failed deletion; retry on a later poll.
+bool RemoveBackup(PCWSTR path, ULONGLONG target) {
+    HANDLE file = CreateFileW(path, GENERIC_READ | DELETE, FILE_SHARE_READ, nullptr,
+                              OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_FILE_NOT_FOUND;
+    bool done = true;
+    BY_HANDLE_FILE_INFORMATION info;
+    if (GetFileInformationByHandle(file, &info) && info.nNumberOfLinks == 1 &&
+        !(info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) &&
+        !info.nFileSizeHigh && info.nFileSizeLow <= limit) {
+        auto previous = FileVersion(path, true);
+        if (previous && previous < target) {
+            FILE_DISPOSITION_INFO disposition{TRUE};
+            done = SetFileInformationByHandle(file, FileDispositionInfo, &disposition, sizeof(disposition)) != FALSE;
+        }
+    }
+    CloseHandle(file);
+    return done;
+}
+
 bool Restart() {
     static STARTUPINFOW si;
     si.cb = sizeof(si);
@@ -325,6 +359,21 @@ bool Install() {
     }
     return false;
 }
+}
+
+bool ConfirmStartup() {
+    static wchar_t path[pathSize];
+    constexpr wchar_t suffix[] = L".before-" TINY_VERSION;
+    constexpr ULONGLONG current = (ULONGLONG(TINY_MAJOR) << 48) |
+                                  (ULONGLONG(TINY_MINOR) << 32) |
+                                  (ULONGLONG(TINY_PATCH) << 16);
+    DWORD n = GetModuleFileNameW(nullptr, path, pathSize);
+    if (!n || n > pathSize - ARRAYSIZE(suffix)) return true;
+    lstrcpyW(path + n, suffix);
+    bool done = RemoveBackup(path, current);
+    // 0.1.1 was the only published update that left its backup indefinitely.
+    lstrcpyW(path + n, L".before-0.1.1");
+    return RemoveBackup(path, (1ULL << 32) | (1ULL << 16)) && done;
 }
 
 void InstallOnExit() {

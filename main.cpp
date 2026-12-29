@@ -122,6 +122,7 @@ DWORD WINAPI control(void*) {
     HANDLE events[]={cancel,wake};
     bool wanted=true, starting=true;
     unsigned failures=0;
+    unsigned cleanupAttempts=3;
     DWORD delay=0;
     for (;;) {
         DWORD wait=WaitForMultipleObjects(2,events,FALSE,delay);
@@ -134,8 +135,16 @@ DWORD WINAPI control(void*) {
             report(Checking);
         }
         delay=15000;
+        const bool poll=cmd!=Stop && !starting;
         auto result=cmd==Stop ? hotspot::Stop(cancel) :
                     starting ? hotspot::Start(cancel) : hotspot::Query();
+        // Keep rollback available until a separate, successful status poll.
+        if (cleanupAttempts && poll && SUCCEEDED(result.error) &&
+            (result.state==State::On || (!wanted && result.state==State::Off)) &&
+            WaitForSingleObject(cancel,0)==WAIT_TIMEOUT) {
+            --cleanupAttempts;
+            if (updates::ConfirmStartup()) cleanupAttempts=0;
+        }
         if (!starting && wanted) {
             if (result.state==State::Off) {
                 if (failures>=3) { report(Error); continue; }

@@ -88,7 +88,29 @@ void Check(fake::Response first, unsigned attempts, bool success,
     assert(success ? n == 2 && !memcmp(bytes, "ok", 2) : n == 0);
 }
 
+void CheckBackupCleanup() {
+    wchar_t path[MAX_PATH], temp[MAX_PATH];
+    DWORD n = GetTempPathW(MAX_PATH, temp);
+    assert(n && n < MAX_PATH && GetTempFileNameW(temp, L"ths", 0, path));
+    // An unrelated file, even with a matching name, must survive.
+    assert(updates::RemoveBackup(path, ~0ULL));
+    assert(GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES);
+    assert(CopyFileW(L"TinyHotspot.exe", path, FALSE));
+    auto version = updates::FileVersion(path, true);
+    assert(version && updates::RemoveBackup(path, version));
+    assert(updates::RemoveBackup(path, version - 1));
+    HANDLE lock = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr,
+                              OPEN_EXISTING, 0, nullptr);
+    assert(lock != INVALID_HANDLE_VALUE);
+    assert(!updates::RemoveBackup(path, version + 1));
+    CloseHandle(lock);
+    assert(updates::RemoveBackup(path, version + 1));
+    assert(GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES);
+    assert(updates::RemoveBackup(path, version + 1));
+}
+
 int main() {
+    CheckBackupCleanup();
     Check({}, 1, true);
     Check({200, "ok", MAXDWORD}, 1, true);
     for (DWORD code : {408, 500, 502, 503, 504}) Check({code}, 2, true);

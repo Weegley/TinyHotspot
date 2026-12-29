@@ -22,7 +22,7 @@ TinyHotspot retries startup up to 10 times, 30 seconds apart. It checks the runn
 
 ## Updates and removal
 
-TinyHotspot checks GitHub Releases weekly or when you choose **Check for updates**. Confirm to download and restart. It verifies the SHA-256 and file version and saves the previous EXE alongside the new one. Only `TinyHotspot.exe` is needed for manual installation.
+TinyHotspot checks GitHub Releases weekly or when you choose **Check for updates**. Confirm to download and restart. It verifies the SHA-256 and file version and keeps a temporary backup next to the EXE. After restarting, TinyHotspot removes the backup on the first successful hotspot status check, normally after 15 seconds. If the program exits early, the backup stays until a successful check. Names ending in `.before-<version>` are reserved for automatic backups. Only `TinyHotspot.exe` is needed for manual installation.
 
 If a transfer fails temporarily, TinyHotspot retries once after one second. The last transfer error is stored in `HKCU\Software\TinyHotspot\LastUpdateError` with the UTC time, file type, attempt and code.
 

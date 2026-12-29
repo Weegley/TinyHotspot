@@ -1,3 +1,15 @@
+## v0.1.2
+
+### What's new
+
+- After an update, TinyHotspot removes the temporary backup after the first successful hotspot status check, normally 15 seconds after restart. If you exit earlier, the backup stays until a successful check.
+- TinyHotspot also cleans up the old backup left by the update from 0.1.0 to 0.1.1. It checks the product name, original filename and version before deletion.
+
+### Что нового
+
+- После обновления TinyHotspot удаляет временную копию при первой успешной проверке хот-спота, обычно через 15 секунд после перезапуска. Если закрыть программу раньше, копия останется до успешной проверки.
+- Программа также убирает копию, оставшуюся от обновления с 0.1.0 до 0.1.1. Перед удалением проверяет название программы, исходное имя файла и версию.
+
 ## v0.1.1
 
 > [v0.1.1](https://github.com/Weegley/TinyHotspot/releases/tag/v0.1.1)
