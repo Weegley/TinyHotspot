@@ -35,9 +35,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Test size markers in both languages
-        shell: pwsh
-        run: ./tests/size-markers.ps1
       - name: Build Windows x64 without CRT and test update retries
         shell: cmd
         run: call build.cmd test
@@ -61,7 +58,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-      pages: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -76,17 +72,20 @@ jobs:
           TINY_SHA256: ${{ needs.build.outputs.sha256 }}
         run: ./scripts/release.ps1
 
+  # Site checks run separately. A broken page cannot hold back the EXE or changelog.
   sync-size:
-    if: inputs.sync_size == true && github.ref == 'refs/heads/main' && github.repository == 'Weegley/TinyHotspot'
+    needs: release
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/main' &&
+      github.repository == 'Weegley/TinyHotspot' &&
+      (needs.release.result == 'success' || inputs.sync_size == true)
     runs-on: windows-2022
     timeout-minutes: 5
     permissions:
-      contents: write
-      pages: write
+      actions: write
     steps:
-      - uses: actions/checkout@v4
-      - name: Sync latest stable release size and rebuild Pages
+      - name: Request validated size sync and Pages deployment
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./scripts/sync-size.ps1
+        run: gh workflow run CheckSizeMarkers.yml --repo $env:GITHUB_REPOSITORY --ref main

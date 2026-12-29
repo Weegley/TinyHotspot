@@ -71,4 +71,4 @@ $expected = [Text.Encoding]::ASCII.GetBytes("$version $publishedHash")
 $expectedHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($expected)).ToLowerInvariant()
 if ((Get-AssetHash 'TinyHotspot.txt') -cne $expectedHash) { throw 'Published manifest digest mismatch' }
 
-& "$PSScriptRoot/sync-size.ps1" -Version $version -Notes $notes -Bytes $uploaded[0].size
+& "$PSScriptRoot/record-release.ps1" -Version $version -Notes $notes -Bytes $uploaded[0].size

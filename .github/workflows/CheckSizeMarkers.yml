@@ -1,4 +1,4 @@
-name: Check TinyHotspot size markers
+name: Check TinyHotspot size markers and publish Pages
 
 on:
   push:
@@ -10,6 +10,11 @@ on:
       - 'tests/size-markers.ps1'
       - '.github/workflows/CheckSizeMarkers.yml'
   workflow_dispatch:
+
+# A newer publication must never be overtaken by an older, slower check.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -25,3 +30,38 @@ jobs:
       - name: Check README, Pages metadata and JSON-LD
         shell: pwsh
         run: ./tests/size-markers.ps1
+
+  package:
+    needs: check
+    runs-on: windows-2022
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: ${{ github.ref == 'refs/heads/main' }}
+      - name: Refresh size from the latest stable release
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/sync-size.ps1
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+
+  deploy:
+    needs: package
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
