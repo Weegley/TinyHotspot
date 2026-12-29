@@ -10,13 +10,13 @@ constexpr wchar_t name[] = L"TinyHotspot";
 constexpr wchar_t windowClass[] = L"TinyHotspot.Window";
 constexpr wchar_t runKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t preferences[] = L"Software\\TinyHotspot";
-constexpr UINT Tray = WM_APP+1, Changed = WM_APP+2;
+constexpr UINT Tray = WM_APP+1, Changed = WM_APP+2, StartupCheck = WM_APP+3;
 enum Command { Start=1, Stop, Autorun, Settings, Update, Quit, Refresh };
 enum View { Checking, Running, Stopped, Waiting, Recovering, Offline, Error, Unsupported, StopError };
 HWND window;
 HANDLE cancel, wake, worker;
 LONG request;
-bool ru, installed, showing;
+bool ru, installed, showing, supervised;
 UINT explorerRestart;
 NOTIFYICONDATAW tray;
 HICON icons[4];
@@ -111,7 +111,8 @@ void report(View next,unsigned value=0) {
     }
 }
 
-DWORD WINAPI control(void*) {
+DWORD WINAPI control(void* context) {
+    bool needAck = context != nullptr;
     HRESULT hr=RoInitialize(RO_INIT_MULTITHREADED);
     while (FAILED(hr)) {
         report(Error,hr);
@@ -142,8 +143,17 @@ DWORD WINAPI control(void*) {
         if (cleanupAttempts && poll && SUCCEEDED(result.error) &&
             (result.state==State::On || (!wanted && result.state==State::Off)) &&
             WaitForSingleObject(cancel,0)==WAIT_TIMEOUT) {
-            --cleanupAttempts;
-            if (updates::ConfirmStartup()) cleanupAttempts=0;
+            // Let the UI thread acknowledge before the worker can delete the
+            // rollback image. No synchronous cross-thread call on normal starts.
+            if (needAck) {
+                DWORD_PTR ready = 0;
+                if (SendMessageTimeoutW(window,StartupCheck,0,0,SMTO_ABORTIFHUNG|SMTO_BLOCK,1000,&ready)
+                    && ready) needAck = false;
+            }
+            if (!needAck) {
+                --cleanupAttempts;
+                if (updates::ConfirmStartup()) cleanupAttempts=0;
+            }
         }
         if (!starting && wanted) {
             if (result.state==State::Off) {
@@ -195,7 +205,7 @@ void menu(POINT pt) {
     AppendMenuW(m,autorun()?MF_CHECKED:0,Autorun,tr(L"Start at sign-in",L"Автозапуск"));
     AppendMenuW(m,0,Settings,tr(L"Hotspot settings…",L"Параметры хот-спота…"));
     if constexpr (updates::Enabled)
-        AppendMenuW(m,0,Update,tr(L"Check for updates…",L"Проверить обновления…"));
+        AppendMenuW(m,supervised?MF_GRAYED:0,Update,tr(L"Check for updates…",L"Проверить обновления…"));
     AppendMenuW(m,MF_SEPARATOR,0,nullptr);
     AppendMenuW(m,0,Quit,tr(L"Exit",L"Выход"));
     SetForegroundWindow(window);
@@ -228,7 +238,16 @@ LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
             draw();
         }
         return 0;
+    case StartupCheck:
+        if (!supervised) return TRUE;
+        if (!installed || !updates::AcknowledgeStartup()) return FALSE;
+        supervised=false;
+        KillTimer(hwnd,3);
+        return TRUE;
     case WM_TIMER:
+        // A completed worker request and responsive tray prove startup even
+        // without a working uplink. Keep the backup until a healthy poll.
+        if (w==3 && view!=Checking && view!=Error) return SendMessageW(hwnd,StartupCheck,0,0);
         if (w==1) draw();
         if (w==2) updates::Check(hwnd,ru,false);
         return 0;
@@ -278,27 +297,33 @@ int run() {
     draw();
     if (RegGetValueW(HKEY_CURRENT_USER,preferences,L"Disabled",RRF_RT_REG_DWORD,nullptr,nullptr,nullptr)==ERROR_FILE_NOT_FOUND)
         setAutorun(true);
-    worker=CreateThread(nullptr,0,control,nullptr,0,nullptr);
+    worker=CreateThread(nullptr,0,control,supervised?window:nullptr,0,nullptr);
     if (!worker) { DestroyWindow(window); return 4; }
     if constexpr (updates::Enabled) {
-        updates::Check(window,ru,false);
+        if (supervised) SetTimer(window,3,15000,nullptr);
+        else updates::Check(window,ru,false);
         SetTimer(window,2,86400000,nullptr);
     }
     MSG msg;
-    while (GetMessageW(&msg,nullptr,0,0)>0) {
+    BOOL result;
+    while ((result=GetMessageW(&msg,nullptr,0,0))>0) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
     WaitForSingleObject(worker,3000);
-    return 0;
+    return result==-1 ? 5 : 0;
 }
 }
 
 extern "C" void entry() {
     HANDLE lock=CreateMutexW(nullptr,FALSE,L"Local\\TinyHotspot.Singleton");
-    if (!lock || GetLastError()==ERROR_ALREADY_EXISTS) ExitProcess(0);
+    if (!lock) ExitProcess(1);
+    bool duplicate=GetLastError()==ERROR_ALREADY_EXISTS;
+    supervised=updates::BeginStartup();
+    if (duplicate && !supervised) ExitProcess(0);
     int code=run();
-    CloseHandle(lock);
-    updates::InstallOnExit();
+    // The parent keeps the singleton until the child has acquired its own
+    // reference, or until the restored version is about to be launched.
+    updates::InstallOnExit(lock);
     ExitProcess(code);
 }

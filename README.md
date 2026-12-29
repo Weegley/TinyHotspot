@@ -26,6 +26,8 @@ If you move or rename the EXE, exit first and launch it from its new location. T
 
 TinyHotspot checks GitHub Releases weekly or when you choose **Check for updates**. Confirm to download and restart. TinyHotspot checks the SHA-256 and file version. It replaces and restarts the EXE under its current name, even if you renamed it. The first successful hotspot check after restart (normally after 15 seconds) clears verified backups for that filename, including older releases. If the program exits early, the backup stays until a successful check. Names ending in `.before-<version>` are reserved for automatic backups. Only `TinyHotspot.exe` is needed for manual installation.
 
+**Automatic rollback** applies to updates started by version 0.1.4 or later. The previous process waits up to 90 seconds for startup confirmation, normally about 15 seconds. If the new process fails to start or exits with an error before confirmation during that window, the old EXE is restored and restarted with the same name and sign-in setting. A normal exit or a slow response does not trigger rollback.
+
 If a transfer fails temporarily, TinyHotspot retries once after one second. The last transfer error is stored in `HKCU\Software\TinyHotspot\LastUpdateError` with the UTC time, file type, attempt and code.
 
 To remove it, turn off **Start at sign-in**, exit and delete the EXE and any backups.

@@ -361,18 +361,102 @@ bool CleanupBackups(PCWSTR exe, ULONGLONG current) {
     return done;
 }
 
-bool Restart() {
+// Keep the old image mapped until the replacement proves it can service
+// messages. Start suspended so even an immediate loader failure is observable.
+HANDLE startupEvent;
+bool restored, relaunched;
+void EventName(wchar_t* name, DWORD pid) {
+    wsprintfW(name, L"Local\\TinyHotspot.Ready.%lu", pid);
+}
+
+bool WaitForStartup(const PROCESS_INFORMATION& pi) {
+    wchar_t name[64];
+    EventName(name, pi.dwProcessId);
+    HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, name);
+    if (!ready || GetLastError() == ERROR_ALREADY_EXISTS || ResumeThread(pi.hThread) == DWORD(-1)) {
+        // Only the never-started process we just created may be terminated.
+        if (ready) CloseHandle(ready);
+        TerminateProcess(pi.hProcess, ERROR_PROCESS_ABORTED);
+        return WaitForSingleObject(pi.hProcess, 5000) != WAIT_OBJECT_0;
+    }
+    HANDLE events[] = {ready, pi.hProcess};
+    DWORD wait = WaitForMultipleObjects(2, events, FALSE, 90000);
+    CloseHandle(ready);
+    // A slow or hung live process must never have its executable replaced.
+    // A normal exit (e.g. Exit from the tray) must not relaunch the app.
+    if (wait != WAIT_OBJECT_0 + 1) return true;
+    DWORD code;
+    return !GetExitCodeProcess(pi.hProcess, &code) || code == 0;
+}
+
+bool Restart(bool monitor) {
     static STARTUPINFOW si;
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi;
-    if (!CreateProcessW(job.exe, nullptr, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi))
+    if (!CreateProcessW(job.exe, nullptr, nullptr, nullptr, FALSE,
+                        monitor ? CREATE_SUSPENDED : 0, nullptr, nullptr, &si, &pi))
         return false;
+    bool keep = !monitor || WaitForStartup(pi);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
-    return true;
+    return keep;
 }
 
-bool Install() {
+// Short file locks are common while Windows finishes unloading a failed image.
+bool MoveForRollback(PCWSTR from, PCWSTR to) {
+    for (unsigned pass = 0; ; ++pass) {
+        if (MoveFileExW(from, to, MOVEFILE_WRITE_THROUGH)) return true;
+        DWORD error = GetLastError();
+        if (pass == 10 || (error != ERROR_SHARING_VIOLATION && error != ERROR_ACCESS_DENIED))
+            return false;
+        Sleep(100);
+    }
+}
+
+// Version APIs can return the parent's mapped resources for its original path.
+// Verify bytes on disk and rename through the same locked file handle.
+bool QuarantineCandidate(PCWSTR stage) {
+    HANDLE file;
+    for (unsigned pass = 0; ; ++pass) {
+        file = CreateFileW(job.exe, GENERIC_READ | DELETE, FILE_SHARE_READ, nullptr,
+                           OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        if (file != INVALID_HANDLE_VALUE) break;
+        DWORD error = GetLastError();
+        if (pass == 10 || (error != ERROR_SHARING_VIOLATION && error != ERROR_ACCESS_DENIED))
+            return false;
+        Sleep(100);
+    }
+
+    BY_HANDLE_FILE_INFORMATION info;
+    bool match = GetFileInformationByHandle(file, &info) && info.nNumberOfLinks == 1 &&
+                 !(info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) &&
+                 !info.nFileSizeHigh && info.nFileSizeLow == job.size;
+    alignas(FILE_RENAME_INFO) BYTE buffer[sizeof(FILE_RENAME_INFO) + pathSize * sizeof(wchar_t)];
+    for (DWORD offset = 0; match && offset < job.size; ) {
+        DWORD got;
+        if (!ReadFile(file, buffer, sizeof(buffer), &got, nullptr) || !got || got > job.size - offset) {
+            match = false;
+            break;
+        }
+        for (DWORD i = 0; i < got; ++i) {
+            if (buffer[i] != job.image[offset + i]) { match = false; break; }
+        }
+        offset += got;
+    }
+    if (match) {
+        auto* rename = reinterpret_cast<FILE_RENAME_INFO*>(buffer);
+        rename->Flags = 0; // never replace a file that appeared during probation
+        rename->RootDirectory = nullptr;
+        rename->FileNameLength = lstrlenW(stage) * sizeof(wchar_t);
+        lstrcpyW(rename->FileName, stage);
+        match = SetFileInformationByHandle(file, FileRenameInfo, rename,
+                                           sizeof(FILE_RENAME_INFO) + rename->FileNameLength) != FALSE;
+    }
+    CloseHandle(file);
+    return match;
+}
+
+bool Install(HANDLE singleton = nullptr) {
     static wchar_t stage[pathSize], backup[pathSize];
     lstrcpyW(stage, job.exe);
     lstrcatW(stage, L".new");
@@ -393,18 +477,39 @@ bool Install() {
         return false;
     }
     if (MoveFileExW(stage, job.exe, MOVEFILE_WRITE_THROUGH)) {
-        if (Restart()) return true;
-        if (!MoveFileExW(job.exe, stage, MOVEFILE_WRITE_THROUGH)) return false;
+        if (Restart(true)) return true;
+        if (!QuarantineCandidate(stage)) {
+            MessageBoxW(nullptr, backup, job.ru ? L"Путь к резервной копии" : L"Backup location", MB_ICONERROR);
+            return false;
+        }
     }
-    if (MoveFileExW(backup, job.exe, MOVEFILE_WRITE_THROUGH)) {
+    if (MoveForRollback(backup, job.exe)) {
         DeleteFileW(stage);
-        Restart();
+        // A restored copy starts normally. Never supervise a second restart.
+        if (singleton) CloseHandle(singleton);
+        restored = true;
+        relaunched = Restart(false);
     } else {
         MessageBoxW(nullptr, backup, job.ru ? L"Путь к резервной копии" : L"Backup location",
                     MB_ICONERROR);
     }
     return false;
 }
+}
+
+bool BeginStartup() {
+    wchar_t name[64];
+    EventName(name, GetCurrentProcessId());
+    startupEvent = OpenEventW(EVENT_MODIFY_STATE, FALSE, name);
+    return startupEvent != nullptr;
+}
+
+bool AcknowledgeStartup() {
+    if (!startupEvent) return true;
+    if (!SetEvent(startupEvent)) return false;
+    CloseHandle(startupEvent);
+    startupEvent = nullptr;
+    return true;
 }
 
 bool ConfirmStartup() {
@@ -416,11 +521,24 @@ bool ConfirmStartup() {
     return !n || n >= pathSize || CleanupBackups(path, current);
 }
 
-void InstallOnExit() {
+void InstallOnExit(HANDLE singleton) {
     if (InterlockedCompareExchange(&pending, 2, 1) != 1) return;
-    if (!Install()) MessageBoxW(nullptr, job.ru ? L"Не удалось установить обновление."
-                                                 : L"Couldn't install the update.",
-                                 L"TinyHotspot", MB_ICONERROR);
+    if (Install(singleton)) return;
+    if (restored && !relaunched) {
+        MessageBoxW(nullptr, job.ru ? L"Предыдущая версия восстановлена. Запустите её вручную."
+                                   : L"The previous version was restored. Please start it manually.",
+                    L"TinyHotspot", MB_ICONWARNING);
+        return;
+    }
+    if (restored) {
+        MessageBoxW(nullptr, job.ru ? L"Не удалось запустить обновление. Восстановлена предыдущая версия."
+                                   : L"The update could not start. The previous version was restored.",
+                    L"TinyHotspot", MB_ICONWARNING);
+        return;
+    }
+    MessageBoxW(nullptr, job.ru ? L"Не удалось установить обновление."
+                                : L"Couldn't install the update.",
+                L"TinyHotspot", MB_ICONERROR);
 }
 }
 #endif

@@ -1,3 +1,15 @@
+## v0.1.4
+
+### What's new
+
+- When updating **from 0.1.4 or later**, TinyHotspot waits for the new tray app to confirm startup. If it cannot start or exits with an error before confirmation, the updater restores and restarts the previous EXE under the same name. The sign-in preference is preserved.
+- A normal exit does not cause a rollback. Monitoring stops after 90 seconds without terminating a running app. Earlier updaters, including 0.1.3, cannot monitor the first upgrade to 0.1.4.
+
+### Что нового
+
+- При обновлении **с версии 0.1.4 и новее** TinyHotspot ждёт подтверждения запуска. Если новая программа не запустится или аварийно завершится до подтверждения, обновлятор вернёт и запустит предыдущий EXE под тем же именем. Настройка автозапуска сохранится.
+- При штатном выходе отката нет. Через 90 секунд наблюдение заканчивается, работающая программа остаётся открытой. При переходе с 0.1.3 на 0.1.4 обновлением ещё управляет старая версия без этой защиты.
+
 ## v0.1.3
 
 > [v0.1.3](https://github.com/Weegley/TinyHotspot/releases/tag/v0.1.3)
