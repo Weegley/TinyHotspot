@@ -1,5 +1,7 @@
 ## v0.1.0
 
+> [v0.1.0](https://github.com/Weegley/TinyHotspot/releases/tag/v0.1.0)
+
 ### What's new
 
 - Start Windows Mobile Hotspot at sign-in. TinyHotspot waits for the network and restarts the hotspot if Windows turns it off.
