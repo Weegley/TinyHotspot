@@ -1,12 +1,16 @@
 ## v0.1.2
 
+> [v0.1.2](https://github.com/Weegley/TinyHotspot/releases/tag/v0.1.2)
+
 ### What's new
 
+- The portable EXE is about 22 KB (22016 bytes), including the updater.
 - After an update, TinyHotspot removes the temporary backup after the first successful hotspot status check, normally 15 seconds after restart. If you exit earlier, the backup stays until a successful check.
 - TinyHotspot also cleans up the old backup left by the update from 0.1.0 to 0.1.1. It checks the product name, original filename and version before deletion.
 
 ### Что нового
 
+- Один EXE со встроенным обновлением занимает около 22 КБ (22016 байт).
 - После обновления TinyHotspot удаляет временную копию при первой успешной проверке хот-спота, обычно через 15 секунд после перезапуска. Если закрыть программу раньше, копия останется до успешной проверки.
 - Программа также убирает копию, оставшуюся от обновления с 0.1.0 до 0.1.1. Перед удалением проверяет название программы, исходное имя файла и версию.
 
