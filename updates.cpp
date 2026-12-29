@@ -59,23 +59,32 @@ ULONGLONG FileVersion(const wchar_t* path, bool checkIdentity = false) {
     return version;
 }
 
-bool Parse(const BYTE* s, DWORD n) {
-    DWORD i = 0;
+// Both the release tag and the backup suffix use canonical major.minor.patch.
+template<class Char>
+ULONGLONG ReadVersion(const Char* s, DWORD n, DWORD& i, Char terminator) {
+    i = 0;
     ULONGLONG v = 0;
     for (unsigned part = 0; part < 3; ++part) {
         unsigned start = i, number = 0;
         while (i < n && s[i] >= '0' && s[i] <= '9') {
-            if (i - start >= 5) return false;
+            if (i - start >= 5) return 0;
             number = number * 10 + s[i] - '0';
             ++i;
         }
-        if (start == i || number > 65535 || i >= n || s[i] != (part < 2 ? '.' : ' ')) return false;
+        if (start == i || (i > start + 1 && s[start] == '0') || number > 65535 ||
+            i >= n || s[i] != (part < 2 ? '.' : terminator)) return 0;
         v = (v << 16) | number;
         ++i;
     }
+    return v << 16;
+}
+
+bool Parse(const BYTE* s, DWORD n) {
+    DWORD i;
+    job.target = ReadVersion(s, n, i, BYTE(' '));
+    if (!job.target) return false;
     for (DWORD j = 0; j < i - 1; ++j) job.version[j] = s[j];
     job.version[i - 1] = 0;
-    job.target = v << 16;
     if (n - i < 64) return false;
     for (DWORD j = 0; j < 64; ++j) {
         BYTE c = s[i++];
@@ -219,6 +228,8 @@ bool Run() {
     BYTE manifest[128];
     DWORD n = Fetch(path, manifest, sizeof(manifest));
     if (!Parse(manifest, n)) return false;
+    // The asset name is fixed on GitHub. Install and restart using the user's
+    // actual executable path, including a custom name, spaces and Unicode.
     DWORD length = GetModuleFileNameW(nullptr, job.exe, pathSize);
     if (!length || length >= pathSize - 32) return false;
     auto current = FileVersion(job.exe);
@@ -315,6 +326,41 @@ bool RemoveBackup(PCWSTR path, ULONGLONG target) {
     return done;
 }
 
+// Only enumerate the running EXE's own siblings. Check the long name too:
+// FindFirstFile can also match a short alias.
+bool CleanupBackups(PCWSTR exe, ULONGLONG current) {
+    static wchar_t path[pathSize];
+    DWORD n = lstrlenW(exe);
+    if (!n || n > pathSize - 32) return true;
+    lstrcpyW(path, exe);
+    lstrcatW(path, L".before-");
+    DWORD prefix = lstrlenW(path);
+    DWORD base = n;
+    while (base && path[base - 1] != L'\\') --base;
+    if (!base || base == n) return true;
+    lstrcpyW(path + prefix, L"*");
+    WIN32_FIND_DATAW entry;
+    HANDLE search = FindFirstFileW(path, &entry);
+    if (search == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_FILE_NOT_FOUND;
+    bool done = true;
+    do {
+        DWORD count = lstrlenW(entry.cFileName);
+        DWORD stem = prefix - base;
+        if (count <= stem || (entry.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
+            CompareStringOrdinal(entry.cFileName, stem, path + base, stem, FALSE) != CSTR_EQUAL) continue;
+        PCWSTR suffix = entry.cFileName + stem;
+        DWORD used;
+        auto target = ReadVersion(suffix, count - stem + 1, used, L'\0');
+        if (!target || target > current) continue;
+        // Three validated 16-bit components occupy at most 17 characters.
+        lstrcpyW(path + prefix, suffix);
+        if (!RemoveBackup(path, target)) done = false;
+    } while (FindNextFileW(search, &entry));
+    if (GetLastError() != ERROR_NO_MORE_FILES) done = false;
+    FindClose(search);
+    return done;
+}
+
 bool Restart() {
     static STARTUPINFOW si;
     si.cb = sizeof(si);
@@ -363,17 +409,11 @@ bool Install() {
 
 bool ConfirmStartup() {
     static wchar_t path[pathSize];
-    constexpr wchar_t suffix[] = L".before-" TINY_VERSION;
     constexpr ULONGLONG current = (ULONGLONG(TINY_MAJOR) << 48) |
                                   (ULONGLONG(TINY_MINOR) << 32) |
                                   (ULONGLONG(TINY_PATCH) << 16);
     DWORD n = GetModuleFileNameW(nullptr, path, pathSize);
-    if (!n || n > pathSize - ARRAYSIZE(suffix)) return true;
-    lstrcpyW(path + n, suffix);
-    bool done = RemoveBackup(path, current);
-    // 0.1.1 was the only published update that left its backup indefinitely.
-    lstrcpyW(path + n, L".before-0.1.1");
-    return RemoveBackup(path, (1ULL << 32) | (1ULL << 16)) && done;
+    return !n || n >= pathSize || CleanupBackups(path, current);
 }
 
 void InstallOnExit() {

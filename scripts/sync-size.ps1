@@ -56,11 +56,21 @@ for ($attempt = 1; $attempt -le 3; $attempt++) {
     if (!$LASTEXITCODE) { break }
     if ($attempt -eq 3) { throw 'Could not update main' }
 }
-# Pushes by GITHUB_TOKEN do not start a branch-based Pages build. Request it
-# explicitly, even on a retry where the preceding commit already succeeded.
-for ($attempt = 1; $attempt -le 3; $attempt++) {
-    gh api --method POST "repos/$repo/pages/builds" --silent
-    if (!$LASTEXITCODE) { return }
-    if ($attempt -lt 3) { Start-Sleep -Seconds 10 }
+# The branch push may already have started Pages. Check the exact commit
+# before requesting a fallback build, including on a workflow retry.
+$sha = git -C $root rev-parse HEAD
+if ($LASTEXITCODE) { throw 'Cannot read the Pages source commit' }
+foreach ($delay in 2, 5, 10) {
+    Start-Sleep -Seconds $delay
+    $raw = gh api "repos/$env:GITHUB_REPOSITORY/pages/builds?per_page=10"
+    if ($LASTEXITCODE) { throw 'Cannot check the Pages build queue' }
+    $existing = ($raw | ConvertFrom-Json) | Where-Object {
+        $_.commit -eq $sha -and $_.status -in 'queued', 'building', 'built'
+    }
+    if ($existing) {
+        Write-Host "Pages already scheduled or built for $sha"
+        return
+    }
 }
-throw 'Could not request a Pages build'
+gh api --method POST "repos/$env:GITHUB_REPOSITORY/pages/builds" --silent
+if ($LASTEXITCODE) { throw 'Cannot request a Pages build' }

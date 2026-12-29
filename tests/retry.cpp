@@ -6,6 +6,7 @@
 #include <cwchar>
 #include <cstring>
 #include <initializer_list>
+#include <string>
 
 namespace fake {
 struct Response {
@@ -109,7 +110,38 @@ void CheckBackupCleanup() {
     assert(updates::RemoveBackup(path, version + 1));
 }
 
+void CheckRenamedHistory() {
+    wchar_t temp[MAX_PATH], dir[MAX_PATH];
+    DWORD n = GetTempPathW(MAX_PATH, temp);
+    assert(n && n < MAX_PATH && GetTempFileNameW(temp, L"ths", 0, dir));
+    assert(DeleteFileW(dir) && CreateDirectoryW(dir, nullptr));
+    const std::wstring exe = std::wstring(dir) + L"\\супер прога для сетки.exe";
+    const auto prefix = exe + L".before-";
+    const auto locked = prefix + L"65535.0.0";
+    const auto next = prefix + L"65535.0.1";
+    const auto current = prefix + L"65535.0.2";
+    const auto keep = {exe, exe + L".new", prefix + L"65535.0.3", prefix + L"065535.0.1",
+                       prefix + L"65535.0.1.bak", prefix + L"65535.0.65536", prefix + L"65535.0",
+                       std::wstring(dir) + L"\\TinyHotspot.exe.before-65535.0.1"};
+    for (const auto& path : keep) assert(CopyFileW(L"TinyHotspot.exe", path.c_str(), TRUE));
+    for (const auto& path : {locked, next, current}) assert(CopyFileW(exe.c_str(), path.c_str(), TRUE));
+    HANDLE handle = CreateFileW(locked.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                                OPEN_EXISTING, 0, nullptr);
+    assert(handle != INVALID_HANDLE_VALUE);
+    constexpr ULONGLONG target = (65535ULL << 48) | (2ULL << 16);
+    assert(!updates::CleanupBackups(exe.c_str(), target));
+    assert(GetFileAttributesW(locked.c_str()) != INVALID_FILE_ATTRIBUTES);
+    assert(GetFileAttributesW(next.c_str()) == INVALID_FILE_ATTRIBUTES);
+    assert(GetFileAttributesW(current.c_str()) == INVALID_FILE_ATTRIBUTES);
+    CloseHandle(handle);
+    assert(updates::CleanupBackups(exe.c_str(), target));
+    assert(GetFileAttributesW(locked.c_str()) == INVALID_FILE_ATTRIBUTES);
+    for (const auto& path : keep) assert(DeleteFileW(path.c_str()));
+    assert(RemoveDirectoryW(dir));
+}
+
 int main() {
+    CheckRenamedHistory();
     CheckBackupCleanup();
     Check({}, 1, true);
     Check({200, "ok", MAXDWORD}, 1, true);

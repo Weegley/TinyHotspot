@@ -1,3 +1,15 @@
+## v0.1.3
+
+### What's new
+
+- You can move or rename the EXE. Launch it from the new location to refresh its startup entry. If you disabled **Start at sign-in** in the tray, it stays off.
+- After the first successful hotspot check, TinyHotspot removes old update backups for the running EXE, including earlier releases. Renamed copies in the same folder keep their own backup history until they run.
+
+### Что нового
+
+- После переноса или переименования запустите EXE из новой папки. Путь в автозагрузке обновится. Если вы отключили **Автозапуск** в трее, он останется выключенным.
+- После первой успешной проверки хот-спота TinyHotspot удаляет накопившиеся резервные копии всех предыдущих версий запущенного EXE. Копии программы с другим именем в той же папке очищают свою историю отдельно.
+
 ## v0.1.2
 
 > [v0.1.2](https://github.com/Weegley/TinyHotspot/releases/tag/v0.1.2)

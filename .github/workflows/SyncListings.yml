@@ -54,6 +54,22 @@ jobs:
               if ($LASTEXITCODE) { throw 'Cannot push size' }
           }
           if ($catalog -and ($changed -or $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -or [int]$env:GITHUB_RUN_ATTEMPT -gt 1)) {
+              # The branch push may already have started Pages. Check the exact commit
+              # before requesting a fallback build, including on a workflow retry.
+              $sha = git rev-parse HEAD
+              if ($LASTEXITCODE) { throw 'Cannot read the Pages source commit' }
+              foreach ($delay in 2, 5, 10) {
+                  Start-Sleep -Seconds $delay
+                  $raw = gh api "repos/$env:GITHUB_REPOSITORY/pages/builds?per_page=10"
+                  if ($LASTEXITCODE) { throw 'Cannot check the Pages build queue' }
+                  $existing = ($raw | ConvertFrom-Json) | Where-Object {
+                      $_.commit -eq $sha -and $_.status -in 'queued', 'building', 'built'
+                  }
+                  if ($existing) {
+                      Write-Host "Pages already scheduled or built for $sha"
+                      return
+                  }
+              }
               gh api --method POST "repos/$env:GITHUB_REPOSITORY/pages/builds" --silent
-              if ($LASTEXITCODE) { throw 'Cannot request catalog build' }
+              if ($LASTEXITCODE) { throw 'Cannot request a Pages build' }
           }
