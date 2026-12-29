@@ -1,0 +1,11 @@
+/build/
+/dist/
+*.exe
+*.obj
+*.res
+*.pdb
+*.bak
+*.new
+*.before-*
+.vs/
+/TinyHotspot.txt
